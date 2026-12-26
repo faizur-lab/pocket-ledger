@@ -1,14 +1,32 @@
-import { ChevronRight, LogOut } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, Download, LogOut } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Card from '../components/Card';
+import { useToast } from '../components/Toast';
 import { useUser } from '../lib/auth';
-import { getTimeZone } from '../lib/date';
+import { download, exportAll } from '../lib/csv';
+import { getTimeZone, todayISO } from '../lib/date';
 import { supabase } from '../lib/supabase';
 
 export default function Settings() {
   const user = useUser();
   const name = user.user_metadata.full_name as string | undefined;
   const avatar = user.user_metadata.avatar_url as string | undefined;
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+
+  const onExport = async () => {
+    setExporting(true);
+    try {
+      const { blob, entries } = await exportAll();
+      download(blob, `pocket-ledger-${todayISO()}.zip`);
+      toast.success(`Exported ${entries} ${entries === 1 ? 'entry' : 'entries'}`);
+    } catch (e) {
+      toast.error(`Not exported: ${(e as Error).message}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <>
@@ -38,6 +56,15 @@ export default function Settings() {
             </Link>
           ))}
         </Card>
+        <button
+          type="button"
+          onClick={() => void onExport()}
+          disabled={exporting}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white font-semibold text-primary shadow-md shadow-violet-100 disabled:opacity-60"
+        >
+          <Download size={20} aria-hidden="true" />
+          {exporting ? 'Exporting…' : 'Export all data (CSV)'}
+        </button>
         {/* 'local' signs out this device only, so the phone stays logged in */}
         <button
           type="button"

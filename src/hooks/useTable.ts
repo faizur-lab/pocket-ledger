@@ -26,7 +26,11 @@ export type NewRow<T extends Row> = Omit<T, keyof Row> & Partial<Row>;
 export async function insertRow<T extends Row>(table: string, values: NewRow<T>): Promise<T> {
   const row = { id: crypto.randomUUID(), ...values };
   broadcast({ table, upsert: { created_at: new Date().toISOString(), ...row }, confirmed: false });
-  const { data, error } = await supabase.from(table).insert(row).select().single();
+  let { data, error } = await supabase.from(table).insert(row).select().single();
+  // This id is already there: an earlier try was saved but its reply got lost. Use the saved row.
+  if (error?.code === '23505' && error.message.includes(`${table}_pkey`)) {
+    ({ data, error } = await supabase.from(table).select().eq('id', row.id).single());
+  }
   if (error) {
     broadcast({ table, removeId: row.id, confirmed: true });
     throw new DbError(error);

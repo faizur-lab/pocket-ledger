@@ -19,8 +19,7 @@ This repo is public. Never write keys, email addresses or financial data in this
 | 6 | PWA: manifest, icons, `sw.js`, reminder and test buttons in Settings | **Not started** |
 | 7 | `send-reminders.mjs`, `reminders.yml`, README | **Not started.** Only `deploy.yml` is done |
 | Extra | UI/UX changes requested by the owner | Not started, details to be discussed |
-
-Also missing from Settings: CSV export (plan section 6).
+| Linked money | Accounts, DPS, FD returns, loan installments, credit card | Design approved. Phase A done, see below |
 
 ## Live setup
 
@@ -41,6 +40,40 @@ Also missing from Settings: CSV export (plan section 6).
 4. After Phase 7: add the four secrets, install the app on the phone, enable reminders, and run the reminder workflow manually.
 5. Go through the acceptance checklist in `PLAN.md` section 10.
 
+## Linked money feature (approved 26 December 2026)
+
+Each real money movement is one database row. Balances, totals, counts and due dates are calculated from it by views, so there are no linked copies to keep in sync. Each phase gets the owner's OK before it starts.
+
+| Phase | Build | Migration | Status |
+|---|---|---|---|
+| A | CSV export, duplicate-save fix, signups off | None | Code done. The owner still has to turn signups off |
+| B | Accounts, balances, Move money, daily credit card reminder | `002_accounts.sql` | Next |
+| C | Schedules, DPS from salary, Due list, card installments | `003_schedules.sql` | |
+| D | FD returns | `004_fd_returns.sql` | |
+| E | Loan installments | `005_loan_installments.sql` | |
+| F | Full Home dashboard (plan Phase 5) | | |
+| G | Push reminders (plan Phases 6 and 7) | | |
+
+Data design:
+
+- New tables: `accounts`, `transfers`, `schedules`, `schedule_skips`. New views: `account_balances`, `investment_balances`, `due_events`.
+- `account_id` (optional) is added to `expenses`, `incomes`, `loans`, `loan_payments` and `investments`. Existing entries keep it empty and do not affect balances.
+- A confirmed month is an entry with `schedule_id` and `period` (YYYY-MM), unique together. A trigger rejects entries in the wrong table or for a skipped month. Deleting the entry makes the month pending again.
+- DPS contribution = a `transfers` row. FD return = an `incomes` row. Loan installment = a `loan_payments` row.
+- `categories.system_key` marks Salary, Interest, DPS and FD, so renaming is safe.
+- RPC is used only to save a DPS, FD or loan together with its schedule. A trigger on `loan_payments` takes over closing and reopening loans.
+
+Owner's decisions:
+
+- Five accounts: two savings accounts, bKash, Cash and one credit card (one card is assumed). Account chips replace the payment chips. Nagad is dropped from new entries.
+- Salary preselects the staff account. Each DPS has at most one FD.
+- Events appear on the due date, not earlier. A late payment settles its original month and counts in totals on the actual payment date.
+- The DPS end date is fixed. A missed month stays overdue until paid. Skip means it will never be paid.
+- Confirming an FD return never completes the DPS transfer. FD returns are recorded after tax.
+- Credit card: no interest or fees. A purchase is spending on that day, and paying the card is a transfer. The unpaid amount is reminded daily until paid. A purchase can have installment dates instead, and is then reminded only on those dates.
+- Loan installments include interest, stored in a separate column. Principal is debt repaid, and interest is spending. How the lender calculates interest is still to be confirmed before Phase E.
+- Returning money from a matured DPS or FD to the bank comes later.
+
 ## Differences from the plan
 
 - **Table permissions:** `schema.sql` has extra grants at the end, because new Supabase projects may not expose tables to the API automatically. It also blocks API calls to the two internal functions.
@@ -56,6 +89,7 @@ Also missing from Settings: CSV export (plan section 6).
 - `src/hooks/useLoans.ts`: loan balances, net per person, and the automatic close and reopen rule.
 - `src/lib/auth.tsx`: waits for the login result before the router starts, so the router can't swallow the `?code=` in the address.
 - `src/components/Layout.tsx`: `?add=1` on any page opens the quick-add sheet. Reminders should open `#/expenses?add=1`.
+- `src/lib/csv.ts` and `src/lib/zip.ts`: Settings → Export all data. One CSV per table that has rows, in a single zip. It stops with an error if any table fails to load.
 - `src/components/Donut.tsx`: reusable donut chart. Phase 5 can use it for spending by category.
 
 Behaviour worth knowing:
@@ -75,6 +109,10 @@ Behaviour worth knowing:
 Not tested yet: login on the live site, use on a real phone, a second account seeing no data, and anything in Phases 5–7.
 
 The test scripts are not in this repo. They were temporary files and may be gone, so rewrite them if needed.
+
+## Change log
+
+- **26 December 2026, Phase A:** added CSV export. Retry now sends the same entry ID, so a save whose reply was lost can't be stored twice. Tested in a browser on a fake database: 2,500 expenses exported, failed table, lost reply, retry, delete and undo. No database change.
 
 ## Problems already solved
 

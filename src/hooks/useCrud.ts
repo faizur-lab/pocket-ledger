@@ -10,12 +10,14 @@ export function useCrud<T extends Row>(table: string) {
 
   return useMemo(() => {
     const add = async (values: NewRow<T>, message = 'Saved'): Promise<boolean> => {
+      // The id is chosen here so that Retry sends the same one and can't save the entry twice
+      const row = { ...values, id: values.id ?? crypto.randomUUID() };
       try {
-        await insertRow<T>(table, values);
+        await insertRow<T>(table, row);
         toast.success(message);
         return true;
       } catch (e) {
-        toast.error(`Not saved: ${(e as Error).message}`, { label: 'Retry', run: () => void add(values, message) });
+        toast.error(`Not saved: ${(e as Error).message}`, { label: 'Retry', run: () => void add(row, message) });
         return false;
       }
     };
